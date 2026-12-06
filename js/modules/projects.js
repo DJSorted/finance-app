@@ -4,6 +4,31 @@ import { setupPage } from '../core/setup-page.js';
 
 const STATUS = { open: 'Open', on_hold: 'On hold', closed: 'Closed' };
 
+// Week-named projects: "Week: 23-Nov to 27-Nov 2026" covers the Monday to Friday work week of the start date.
+// A Saturday or Sunday start rolls on to the next week.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEK_NAME = /^Week: \d{2}-[A-Z][a-z]{2}( \d{4})? to \d{2}-[A-Z][a-z]{2} \d{4}$/;
+const isoDay = (d) => d.toISOString().slice(0, 10);
+const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
+
+function workWeek(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  const dow = d.getUTCDay();
+  const monday = addDays(d, dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow);
+  const friday = addDays(monday, 4);
+  const dm = (x) => `${String(x.getUTCDate()).padStart(2, '0')}-${MONTHS[x.getUTCMonth()]}`;
+  const y1 = monday.getUTCFullYear();
+  const y2 = friday.getUTCFullYear();
+  const name = y1 === y2 ? `Week: ${dm(monday)} to ${dm(friday)} ${y2}` : `Week: ${dm(monday)} ${y1} to ${dm(friday)} ${y2}`;
+  return { start: isoDay(monday), end: isoDay(friday), name };
+}
+
+function todayIso() {
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
 // Reads every page of a query (PostgREST returns at most 1000 rows per request).
 async function selectAll(build) {
   const out = [];
@@ -45,7 +70,30 @@ if (ctx) {
   await setupPage(ctx, {
     table: 'projects', noun: 'Project', plural: 'projects', file: 'projects', search: true,
     hint: 'A project or job reports the profit of one piece of work. Leave the code blank to number it automatically (PRJ-0001). A project can belong to a customer or be internal. Pick it on invoices, credit notes and manual journals (and bills), then read its profit in Project Report. A closed project accepts no new postings.',
-    defaults: { status: 'open' },
+    // A new project starts as this work week (next week at the weekend); change the start date to pick another week
+    defaults: () => {
+      const w = workWeek(todayIso());
+      return { status: 'open', name: w.name, start_date: w.start, end_date: w.end };
+    },
+    filter: {
+      value: 'active',
+      options: [
+        { value: 'active', label: 'Active (open + on hold)', test: (r) => r.status !== 'closed' },
+        { value: 'open', label: 'Open', test: (r) => r.status === 'open' },
+        { value: 'on_hold', label: 'On hold', test: (r) => r.status === 'on_hold' },
+        { value: 'closed', label: 'Closed', test: (r) => r.status === 'closed' },
+        { value: 'all', label: 'All projects' },
+      ],
+    },
+    // While the name is blank or still a week name, a new start date renames it to that work week and sets the end date to its Friday
+    onChange: (name, inputs) => {
+      if (name !== 'start_date') return;
+      const w = workWeek(inputs.start_date.value);
+      const current = inputs.name.value.trim();
+      if (!w || (current && !WEEK_NAME.test(current))) return;
+      inputs.name.value = w.name;
+      inputs.end_date.value = w.end;
+    },
     duplicateMessage: 'That project code already exists.',
     toolbarLinks: [{ text: 'Project report', href: '/pages/project-report.html' }],
     rowLinks: [{ text: 'Report', href: (r) => `/pages/project-report.html?project=${r.id}` }],
@@ -82,7 +130,7 @@ if (ctx) {
 
     fields: (lk) => [
       { name: 'code', label: 'Code', hint: 'Leave blank on a new project to number it automatically.' },
-      { name: 'name', label: 'Name', required: true },
+      { name: 'name', label: 'Name', required: true, hint: 'Suggested from the start date as its Monday to Friday work week. Type over it for any other name.' },
       { name: 'job', label: 'Job', full: true, hint: 'Printed on invoices when "Show the job" is ticked in the print dialog.' },
       { name: 'customer_id', label: 'Customer', type: 'select', full: true,
         options: [{ value: '', label: 'No customer (internal project)' }].concat(lk.customers.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))) },

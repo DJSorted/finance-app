@@ -33,6 +33,10 @@ function link(text, href, cls = '') {
 //        rowButtons: [{ text, onClick(row, { rows, lk, refresh }), show(row), editOnly }]   extra row buttons that run code
 //        attach: false,                                 turns off the Attach button (on by default for tables that can hold attachments)
 //        formCols: 3,                                   a wider three-column add/edit dialog for long forms
+//        filter: { options: [{ value, label, test(row) }], value }   a dropdown in the toolbar that narrows the list
+//                                                       (the choice is remembered in this browser)
+//        onChange(name, inputs, row)                    runs when a form field changes, to fill other fields from it
+//        defaults may be a function (lk) => values, for defaults worked out when the form opens
 //        detail: async (row, { lk, ctx }) => html }     list + detail layout: the list scrolls on top and the selected
 //                                                       record shows in a panel below (html must escape its own output)
 // Every column needs header and text(row); html(row) is optional and must escape its own output.
@@ -49,6 +53,14 @@ export async function setupPage(ctx, cfg) {
   let rows = [];
   let lk = {};
   let term = '';
+  const filterKey = `setup-filter:${cfg.table}`;
+  let filterValue = cfg.filter ? cfg.filter.value : '';
+  if (cfg.filter) {
+    try {
+      const saved = localStorage.getItem(filterKey);
+      if (saved && cfg.filter.options.some((o) => o.value === saved)) filterValue = saved;
+    } catch (e) { /* storage blocked: keep the default */ }
+  }
 
   // List + detail layout: the detail card sits under the list card
   let selectedId = null;
@@ -86,6 +98,23 @@ export async function setupPage(ctx, cfg) {
     (cfg.toolbarButtons || [])
       .filter((b) => !b.editOnly || ctx.canEdit)
       .forEach((b) => toolbar.append(btn(b.text, '', () => b.onClick({ rows, lk, refresh }))));
+    if (cfg.filter) {
+      const sel = document.createElement('select');
+      sel.style.maxWidth = '200px';
+      cfg.filter.options.forEach((o) => {
+        const opt = document.createElement('option');
+        opt.value = o.value;
+        opt.textContent = o.label;
+        sel.append(opt);
+      });
+      sel.value = filterValue;
+      sel.addEventListener('change', () => {
+        filterValue = sel.value;
+        try { localStorage.setItem(filterKey, filterValue); } catch (e) { /* not remembered */ }
+        renderTable();
+      });
+      toolbar.append(sel);
+    }
     if (cfg.search) {
       const box = document.createElement('input');
       box.type = 'search';
@@ -105,15 +134,17 @@ export async function setupPage(ctx, cfg) {
   }
 
   function visibleRows() {
-    if (!term) return rows;
+    const opt = cfg.filter && cfg.filter.options.find((o) => o.value === filterValue);
+    const list = opt && opt.test ? rows.filter(opt.test) : rows;
+    if (!term) return list;
     const cols = cfg.columns(lk);
-    return rows.filter((r) => cols.some((c) => String(c.text(r)).toLowerCase().includes(term)));
+    return list.filter((r) => cols.some((c) => String(c.text(r)).toLowerCase().includes(term)));
   }
 
   function renderTable() {
     if (!rows.length) { panel.innerHTML = `<p class="muted">No ${esc(cfg.plural)} yet.</p>`; selectRow(null); return; }
     const list = visibleRows();
-    if (!list.length) { panel.innerHTML = '<p class="muted">Nothing matches your search.</p>'; selectRow(null); return; }
+    if (!list.length) { panel.innerHTML = `<p class="muted">Nothing matches your ${!cfg.filter ? 'search' : term ? 'search and filter' : 'filter'}.</p>`; selectRow(null); return; }
     const cols = cfg.columns(lk);
     const head = cols.map((c) => `<th${c.num ? ' style="text-align:right"' : ''}>${esc(c.header)}</th>`).join('') + (canAttach ? clipHead : '') + '<th></th>';
     const body = list.map((r) => {
@@ -165,12 +196,14 @@ export async function setupPage(ctx, cfg) {
   async function openForm(row) {
     const isEdit = !!row;
     const blank = (r) => Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x === null ? '' : x]));
-    const values = isEdit ? { ...blank(row), ...(cfg.toForm ? cfg.toForm(row, lk) : {}) } : { ...(cfg.defaults || {}) };
+    const defaults = typeof cfg.defaults === 'function' ? cfg.defaults(lk) : cfg.defaults;
+    const values = isEdit ? { ...blank(row), ...(cfg.toForm ? cfg.toForm(row, lk) : {}) } : { ...(defaults || {}) };
     const saved = await ui.form({
       title: `${isEdit ? 'Edit' : 'Add'} ${cfg.noun.toLowerCase()}`,
       fields: cfg.fields(lk, row),
       values,
       cols: cfg.formCols,
+      onChange: cfg.onChange ? (name, inputs) => cfg.onChange(name, inputs, row) : undefined,
       onSubmit: async (v) => {
         if (cfg.validate) cfg.validate(v, row, rows);
         const payload = cfg.toPayload ? cfg.toPayload(v, row) : v;
