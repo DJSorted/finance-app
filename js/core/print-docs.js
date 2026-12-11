@@ -690,6 +690,16 @@ const TIME_CSS = (a) => `.tr-band{margin-top:18px;padding:12px 14px;border-left:
   table.lines.tr thead{display:table-header-group}table.lines.tr tr{break-inside:avoid}
   .tr-tag{display:inline-block;font-size:9.5px;padding:0 5px;border:1px solid #d1d5db;border-radius:3px;color:#6b7280;margin-left:4px}`;
 
+// ISO-8601 week (weeks start Monday; week 1 holds the year's first Thursday) of a yyyy-mm-dd date, or null.
+function isoWeek(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7)); // Thursday of this week
+  const jan1 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return { week: Math.floor((d - jan1) / 864e5 / 7) + 1, year: d.getUTCFullYear() };
+}
+
 export async function printTimeReport(ctx, opts) {
   try {
     const [co, cfg] = await Promise.all([loadCompany(ctx), loadSettings(ctx.companyId)]);
@@ -716,7 +726,10 @@ export async function printTimeReport(ctx, opts) {
     const curTxt = cur ? ` (${esc(cur)})` : '';
     const period = opts.from && opts.to ? `${opts.from} to ${opts.to}` : (opts.from ? `From ${opts.from}` : (opts.to ? `To ${opts.to}` : 'All dates'));
     const cust = customer || {};
-    const body = `${header(co.row, 'Time report', [['Date', opts.printed], ['Period', period], ['Project code', p.code]])}
+    // Projects run a week each, so the report is numbered by the ISO week of the project's start (else the period's).
+    const wk = isoWeek(p.start_date || opts.from);
+    const meta = [['Date', opts.printed]].concat(wk ? [['Week', `${wk.year}-W${String(wk.week).padStart(2, '0')}`]] : [], [['Period', period], ['Project code', p.code]]);
+    const body = `${header(co.row, 'Time report', meta)}
       <div class="tr-band"><div class="lbl">Project</div><div class="proj">${esc(p.name)}</div>
         <div class="sub">${[opts.showJob && p.job ? `Job: ${esc(p.job)}` : '', esc(opts.scope || '')].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div></div>
       <div class="tr-cols">
