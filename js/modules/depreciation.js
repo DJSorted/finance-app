@@ -151,7 +151,7 @@ function renderRuns() {
   const latest = runs.find((r) => r.status === 'posted');
   const body = runs.map((r) => `<tr class="clickable" data-id="${r.id}">
     <td>${esc(r.run_no)}</td><td>${r.through_date}</td><td class="num">${r.assets_count}</td><td class="num">${money(r.total)}</td>
-    <td><span class="badge ${r.status === 'posted' ? 'open' : ''}">${r.status === 'posted' ? 'Posted' : `Reversed ${r.reversed_on}`}</span></td>
+    <td><span class="badge ${r.status === 'posted' ? 'open' : 'closed'}">${r.status === 'posted' ? 'Posted' : `Reversed ${r.reversed_on}`}</span></td>
     <td>${CAN_RUN && latest && latest.id === r.id ? '<div class="row-actions"><button class="btn btn-sm" data-act="reverse">Reverse</button></div>' : ''}</td></tr>`).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr><th>Run</th><th>Up to</th>
     <th style="text-align:right">Assets</th><th style="text-align:right">Total (${esc(base)})</th><th>Status</th><th></th></tr></thead>

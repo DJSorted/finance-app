@@ -130,7 +130,7 @@ function renderTable() {
     return `<tr class="clickable" data-id="${o.id}"><td>${esc(o.wo_no)}</td><td>${o.order_date}</td><td>${esc(itemLabel(o.item_id))}</td>
       <td class="num">${qtyFmt(o.qty_planned)}</td><td class="num">${qtyFmt(o.qty_received)}</td><td class="num">${money(o.wip_balance)}</td>
       <td>${o.due_date || ''}${late ? ' <span class="badge st-error">Overdue</span>' : ''}</td>
-      <td><span class="badge ${o.status === 'open' ? 'st-update' : ''}">${STATUS[o.status]}</span></td>
+      <td><span class="badge ${{ open: 'open', completed: 'st-update', cancelled: 'closed' }[o.status] || ''}">${STATUS[o.status]}</span></td>
       ${clipCell('work_orders', o.id)}</tr>`;
   }).join('');
   panel.innerHTML = `<p class="muted">${list.length} order(s) · work in progress ${money(wip)} ${esc(base)}</p>

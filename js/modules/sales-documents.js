@@ -148,7 +148,7 @@ function renderTable() {
   const body = list.map((d) => `<tr class="clickable" data-id="${d.id}">
     <td>${esc(d.doc_no || 'Draft')}</td><td>${d.doc_date}</td><td>${esc(custName(d))}</td><td>${esc(d.reference || '')}</td>
     <td>${esc(d.currency_code)}</td><td class="num">${money(d.gross_total, decOf(d.currency_code))}</td>
-    <td><span class="badge ${d.status === 'posted' ? 'open' : ''}">${d.status === 'posted' ? 'Posted' : 'Draft'}</span></td>
+    <td><span class="badge ${d.status === 'posted' ? 'open' : 'st-update'}">${d.status === 'posted' ? 'Posted' : 'Draft'}</span></td>
     ${clipCell('sales_documents', d.id)}</tr>`).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>
     <th>No</th><th>Date</th><th>Customer</th><th>Reference</th><th>Cur</th><th style="text-align:right">Total</th><th>Status</th>${clipHead}

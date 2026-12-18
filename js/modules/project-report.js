@@ -12,6 +12,7 @@ const summaryEl = document.getElementById('summary');
 const panel = document.getElementById('panel');
 
 const STATUS = { open: 'Open', on_hold: 'On hold', closed: 'Closed' };
+const BADGE = { open: 'open', on_hold: 'st-update', closed: 'closed' };
 
 let L = null;
 let lines = [];
@@ -145,7 +146,7 @@ function renderSummary() {
     const p = projects.find((x) => x.id === s.project_id) || {};
     const margin = Math.abs(inc) < 0.005 ? '' : `${((profit / inc) * 100).toFixed(1)}%`;
     return `<tr class="clickable" data-pid="${s.project_id}"><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(custLabel(s.customer_id))}</td>
-      <td><span class="badge ${s.status === 'open' ? 'st-update' : ''}">${STATUS[s.status] || s.status}</span></td>
+      <td><span class="badge ${BADGE[s.status] || ''}">${STATUS[s.status] || s.status}</span></td>
       <td class="num">${fmt(inc)}</td><td class="num">${fmt(exp)}</td><td class="num"><strong>${fmt(profit)}</strong></td><td class="num">${margin}</td>
       <td class="num">${p.budget_income === null || p.budget_income === undefined ? '' : fmt(Number(p.budget_income))}</td>
       <td class="num">${p.budget_cost === null || p.budget_cost === undefined ? '' : fmt(Number(p.budget_cost))}</td></tr>`;

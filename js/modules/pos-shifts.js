@@ -85,7 +85,7 @@ function renderTable() {
     <td class="num">${s.counted_cash === null ? '' : money(s.counted_cash)}</td>
     <td class="num">${s.cash_difference === null ? '' : signed(s.cash_difference)}</td>
     <td class="num">${s.cash_banked === null ? '' : money(s.cash_banked)}</td>
-    <td><span class="badge ${s.status === 'open' ? 'st-update' : ''}">${s.status === 'open' ? 'Open' : 'Closed'}</span></td></tr>`).join('');
+    <td><span class="badge ${s.status === 'open' ? 'open' : 'closed'}">${s.status === 'open' ? 'Open' : 'Closed'}</span></td></tr>`).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr><th>Shift</th><th>Register</th><th>Opened</th><th>Closed</th>
     <th style="text-align:right">Float</th><th style="text-align:right">Expected</th><th style="text-align:right">Counted</th>
     <th style="text-align:right">Over / (short)</th><th style="text-align:right">Banked</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div>`;

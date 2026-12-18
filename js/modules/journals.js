@@ -108,7 +108,7 @@ function renderTable() {
   const body = list.map((j) => `<tr class="clickable" data-id="${j.id}">
     <td>${esc(j.journal_no || 'Draft')}</td><td>${j.journal_date}</td><td>${esc(j.description)}</td>
     <td>${esc(j.reference || '')}</td>
-    <td><span class="badge ${j.status === 'posted' ? 'open' : ''}">${j.status === 'posted' ? 'Posted' : 'Draft'}</span>
+    <td><span class="badge ${j.status === 'posted' ? 'open' : 'st-update'}">${j.status === 'posted' ? 'Posted' : 'Draft'}</span>
         ${j.reversed_by ? '<span class="badge">Reversed</span>' : ''}${j.reversal_of ? '<span class="badge">Reversal</span>' : ''}${j.control_override ? '<span class="badge st-error">Override</span>' : ''}</td>
     <td class="num">${money(total(j))}</td>${clipCell('journals', j.id)}</tr>`).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>

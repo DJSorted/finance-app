@@ -176,7 +176,7 @@ function render() {
 
   const wrows = writeoffs.map((w) => `<tr data-w="${w.id}"><td>${w.writeoff_date}</td><td>${esc(w.grn_no || '')}</td><td>${esc(w.supplier_name || '')}</td>
     <td>${esc(w.item_code || '')}</td><td class="num">${money(w.value_base)}</td><td>${esc(w.reason)}</td>
-    <td><span class="badge ${w.status === 'posted' ? 'open' : ''}">${w.status === 'posted' ? 'Written off' : `Reversed ${w.reversed_on}`}</span></td>
+    <td><span class="badge ${w.status === 'posted' ? 'open' : 'closed'}">${w.status === 'posted' ? 'Written off' : `Reversed ${w.reversed_on}`}</span></td>
     <td>${CAN_BOOKS && w.status === 'posted' ? '<button class="btn btn-sm" data-act="reverse">Reverse</button>' : ''}</td></tr>`).join('');
 
   const orows = others.map((o) => `<tr><td><a href="${o.href}">${esc(o.label)}</a></td><td class="num">${o.n}</td><td class="num">${o.amount === undefined ? '' : money(o.amount)}</td></tr>`).join('');

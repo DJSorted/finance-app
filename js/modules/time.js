@@ -213,7 +213,7 @@ function renderTable() {
     const doc = e.sales_documents;
     const status = s === 'draft' || s === 'posted'
       ? `<a href="/pages/invoices.html?open=${e.invoice_id}">${esc(doc && doc.doc_no ? doc.doc_no : 'Draft invoice')}</a>`
-      : `<span class="badge ${s === 'unbilled' ? 'open' : ''}">${STATE_TEXT[s]}</span>`;
+      : `<span class="badge ${{ unbilled: 'open', running: 'st-update' }[s] || ''}">${STATE_TEXT[s]}</span>`;
     const notesBtn = `<button class="btn btn-sm" type="button" data-notes="${e.id}" title="Time on an invoice: only the notes can change">Notes</button>`;
     const actions = s === 'posted' ? `<div class="row-actions">${notesBtn}</div>` : s === 'draft'
       ? `<div class="row-actions">${notesBtn}${CAN_BILL ? `<button class="btn btn-sm btn-ghost" type="button" data-release="${e.invoice_id}"

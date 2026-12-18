@@ -193,7 +193,7 @@ function renderBatches() {
       <td class="num">${qtyFmt(b.qty_released)}</td><td class="num">${qtyFmt(b.qty_lost)}</td>
       <td class="num">${money(b.wip_balance)}</td><td class="num">${Number(b.qty_alive) > 0 ? money(perPlant(b)) : ''}</td>
       <td>${esc(b.stage || '')}</td><td>${b.expected_ready || ''}${ready ? ' <span class="badge open">Ready</span>' : ''}</td>
-      <td><span class="badge ${b.status === 'written_off' ? 'st-error' : (b.status === 'closed' ? '' : 'st-update')}">${STATUS[b.status]}</span></td>
+      <td><span class="badge ${{ growing: 'open', partly_released: 'st-update', closed: 'closed', written_off: 'closed' }[b.status] || ''}">${STATUS[b.status]}</span></td>
       ${clipCell('nursery_batches', b.id)}</tr>`;
   }).join('');
   panel.innerHTML = `<p class="muted">${list.length} batch(es) · ${qtyFmt(alive)} plants still growing · work in progress ${money(wip)} ${esc(base)}</p>

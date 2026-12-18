@@ -9,6 +9,7 @@ const toolbar = document.getElementById('toolbar');
 const hint = document.getElementById('hint');
 const panel = document.getElementById('panel');
 const STATUS = { provisional: 'Provisional', confirmed: 'Confirmed', dispatched: 'Dispatched' };
+const BADGE = { provisional: 'st-update', confirmed: 'open', dispatched: 'open' };
 const DOW = 'SMTWTFS';
 
 let rows = [];
@@ -173,7 +174,7 @@ panel.addEventListener('click', async (e) => {
       <th style="text-align:right">Quantity</th></tr></thead><tbody>${list.map((l) => `<tr><td>${esc(l.bookings.booking_no)}</td>
       <td>${esc(l.bookings.customers ? l.bookings.customers.name : '')}</td><td>${esc(l.bookings.event_name)}</td>
       <td>${l.bookings.start_date}</td><td>${l.bookings.end_date}</td>
-      <td>${STATUS[l.bookings.status]}${l.bookings.status === 'provisional' ? ` (to ${l.bookings.hold_until})` : ''}</td>
+      <td><span class="badge ${BADGE[l.bookings.status] || ''}">${STATUS[l.bookings.status]}</span>${l.bookings.status === 'provisional' ? ` (to ${l.bookings.hold_until})` : ''}</td>
       <td class="num">${qtyFmt(l.qty)}</td></tr>`).join('')}</tbody></table>`
     : '<p class="muted">Nothing is holding this item on that day.</p>';
   await ui.dialog({ title: `${item.code} - ${item.name} on ${day}`, node, wide: true, dismissValue: 'close',

@@ -120,7 +120,7 @@ function renderTable() {
       <div class="muted" style="font-size:.8rem">${comps}</div></td>
       <td class="num">${qtyFmt(b.output_qty)} ${esc(it ? uomMap.get(it.uom_id) || '' : '')}</td><td class="num">${b.bom_lines.length}</td>
       <td class="num">${money(bomCost(b))}</td>
-      <td><span class="badge ${b.is_active ? 'open' : ''}">${b.is_active ? 'Active' : 'Inactive'}</span></td></tr>`;
+      <td><span class="badge ${b.is_active ? 'open' : 'closed'}">${b.is_active ? 'Active' : 'Inactive'}</span></td></tr>`;
   }).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr><th>Finished item</th><th>Bill of materials</th>
     <th style="text-align:right">Makes</th><th style="text-align:right">Components</th><th style="text-align:right">Material cost per unit (${esc(base)})</th><th>Status</th></tr></thead>

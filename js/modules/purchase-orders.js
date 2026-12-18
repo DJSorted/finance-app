@@ -119,7 +119,7 @@ function renderTable() {
     <td>${esc(o.po_no || 'Draft')}</td><td>${o.order_date}</td><td>${esc(supName(o))}</td>
     <td>${esc(o.warehouses ? o.warehouses.code : '')}</td><td>${esc(o.currency_code)}</td>
     <td class="num">${money(o.total, decOf(o.currency_code))}</td>
-    <td><span class="badge ${o.status === 'approved' ? 'open' : ''}">${STATUS[o.status]}</span>
+    <td><span class="badge ${{ draft: 'st-update', approved: 'open', closed: 'closed', cancelled: 'closed' }[o.status] || ''}">${STATUS[o.status]}</span>
       ${o.status === 'approved' || o.status === 'closed' ? `<span class="badge">${receiptState(o)}</span>` : ''}</td>
     ${clipCell('purchase_orders', o.id)}</tr>`).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>

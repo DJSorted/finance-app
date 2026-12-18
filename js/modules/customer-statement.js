@@ -220,7 +220,7 @@ function render() {
   // applications
   const appBody = apps.map((a) => `<tr data-app="${a.id}"><td>${a.app_date}</td><td>${esc(a.currency_code)}</td>
     <td class="num">${money(a.total_amount, decOf(a.currency_code))}</td>
-    <td><span class="badge ${a.status === 'applied' ? 'open' : ''}">${a.status === 'applied' ? 'Applied' : `Reversed ${a.reversed_on}`}</span></td>
+    <td><span class="badge ${a.status === 'applied' ? 'open' : 'closed'}">${a.status === 'applied' ? 'Applied' : `Reversed ${a.reversed_on}`}</span></td>
     <td>${CAN_REVERSE && a.status === 'applied' ? '<div class="row-actions"><button class="btn btn-sm" data-act="unapply">Reverse</button></div>' : ''}</td></tr>`).join('');
   html += `<div class="card"><h3>Credit applications</h3>
     ${apps.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>Cur</th><th style="text-align:right">Amount</th><th>Status</th><th></th></tr></thead>

@@ -224,8 +224,9 @@ table.report tr.clickable { cursor: pointer; }
 table.report tr.clickable:hover td { background: var(--surface-2); }
 .err-note { color: var(--danger); font-size: 12px; }
 
+/* Status colours: green = open / live, blue = waiting / in progress, red = closed / stopped */
 .badge.open { color: var(--success); border-color: var(--success); }
-.badge.closed { color: var(--text-dim); }
+.badge.closed { color: var(--danger); border-color: var(--danger); }
 
 .nav-section.static { cursor: default; padding-left: 1.9rem; }
 .nav-section.static:hover { color: var(--nav-group); }

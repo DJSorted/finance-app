@@ -3,6 +3,7 @@ import { startPage } from '../core/shell.js';
 import { setupPage } from '../core/setup-page.js';
 
 const STATUS = { open: 'Open', on_hold: 'On hold', closed: 'Closed' };
+const BADGE = { open: 'open', on_hold: 'st-update', closed: 'closed' };
 
 // Week-named projects: "Week: 23-Nov to 27-Nov 2026" covers the Monday to Friday work week of the start date.
 // A Saturday or Sunday start rolls on to the next week.
@@ -117,7 +118,8 @@ if (ctx) {
         { header: 'Name', text: (r) => r.name, width: 32 },
         { header: 'Job', text: (r) => r.job || '', width: 20 },
         { header: 'Customer', text: (r) => cust(r.customer_id), width: 30 },
-        { header: 'Status', text: (r) => STATUS[r.status] || r.status, width: 10 },
+        { header: 'Status', text: (r) => STATUS[r.status] || r.status,
+          html: (r) => `<span class="badge ${BADGE[r.status] || ''}">${STATUS[r.status] || r.status}</span>`, width: 10 },
         { header: 'Start', text: (r) => r.start_date || '', width: 12 },
         { header: 'End', text: (r) => r.end_date || '', width: 12 },
         { header: 'Budget income', num: true, text: (r) => num(r.budget_income), width: 16 },

@@ -109,7 +109,7 @@ function renderTable() {
       <td>${esc(r.receipt_no)}</td><td>${r.receipt_date}</td><td>${esc(custName(r))}</td><td>${esc(r.reference || '')}</td>
       <td>${esc(r.currency_code)}</td><td class="num">${money(r.amount, d)}</td>
       <td class="num">${money(Number(r.amount) - Number(r.allocated_amount), d)}</td>
-      <td><span class="badge ${r.status === 'posted' ? 'open' : ''}">${r.status === 'posted' ? 'Posted' : 'Reversed'}</span></td>
+      <td><span class="badge ${r.status === 'posted' ? 'open' : 'closed'}">${r.status === 'posted' ? 'Posted' : 'Reversed'}</span></td>
       ${clipCell('customer_receipts', r.id)}</tr>`;
   }).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>

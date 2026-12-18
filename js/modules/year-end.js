@@ -73,7 +73,7 @@ async function render() {
 
   const badge = el('p');
   badge.innerHTML = `<strong>${esc(s.name)}</strong> · ${esc(s.start_date)} to ${esc(s.end_date)} · `
-    + `<span class="badge ${closed ? 'open' : ''}">${closed ? 'Closed' : 'Open'}</span>`
+    + `<span class="badge ${closed ? 'closed' : 'open'}">${closed ? 'Closed' : 'Open'}</span>`
     + `${s.closing_journal_no ? ` <span class="muted">Closing journal ${esc(s.closing_journal_no)}</span>` : ''}`;
   root.append(badge);
 

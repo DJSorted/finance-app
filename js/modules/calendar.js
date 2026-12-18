@@ -106,7 +106,7 @@ function renderChecklist() {
   const re = equityAccounts.find((a) => a.control_type === 'retained_earnings');
   const ob = equityAccounts.find((a) => a.control_type === 'opening_balance');
   const item = (ok, title, detail) =>
-    `<p><span class="badge ${ok ? 'open' : 'closed'}">${ok ? 'Done' : 'To do'}</span> <strong>${title}</strong><br>
+    `<p><span class="badge ${ok ? 'open' : 'st-update'}">${ok ? 'Done' : 'To do'}</span> <strong>${title}</strong><br>
      <span class="muted">${detail}</span></p>`;
   checklistEl.innerHTML =
     item(years.length > 0, 'Financial calendar',

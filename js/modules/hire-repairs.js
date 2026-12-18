@@ -114,7 +114,7 @@ function renderTable() {
     <td class="num">${qtyFmt(r.qty)}</td><td class="num">${qtyFmt(r.qty_open)}</td>
     <td>${r.expected_back || ''}${r.status === 'open' && r.expected_back && r.expected_back < today ? ' <span class="badge st-error">Overdue</span>' : ''}</td>
     <td>${esc(r.notes || '')}</td>
-    <td><span class="badge ${r.status === 'open' ? 'st-update' : 'open'}">${r.status === 'open' ? 'Open' : 'Closed'}</span></td>
+    <td><span class="badge ${r.status === 'open' ? 'open' : 'closed'}">${r.status === 'open' ? 'Open' : 'Closed'}</span></td>
     <td>${actionButtons(r)}</td></tr>`).join('');
   panel.innerHTML = `<p class="muted">${list.length} of ${rows.length} entries</p><div class="table-wrap"><table class="grid"><thead><tr>
     <th>Logged</th><th>Hire item</th><th>Reason</th><th>Booking</th><th style="text-align:right">Units</th>

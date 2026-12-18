@@ -16,7 +16,7 @@ const CAN_DISCOUNT = ctx ? ctx.canEdit : false;
 const CAN_OVERRIDE = ctx ? ['owner', 'admin'].includes(ctx.role) : false;
 const CAN_CLOSE = ctx ? ctx.canEdit : false;
 const STATUS = { enquiry: 'Enquiry', provisional: 'Provisional', confirmed: 'Confirmed', dispatched: 'Dispatched', returned: 'Returned', closed: 'Closed', cancelled: 'Cancelled' };
-const BADGE = { provisional: 'st-update', confirmed: 'open', cancelled: 'st-error' };
+const BADGE = { enquiry: 'st-update', provisional: 'st-update', confirmed: 'open', dispatched: 'open', returned: 'st-update', closed: 'closed', cancelled: 'closed' };
 const EDITABLE = ['enquiry', 'provisional', 'confirmed'];
 const INVOICEABLE = ['confirmed', 'dispatched', 'returned', 'closed'];
 const DEPOSITABLE = ['provisional', 'confirmed', 'dispatched', 'returned'];
@@ -1043,7 +1043,7 @@ async function openViewer(b) {
   it.innerHTML = inv.data.length
     ? `<table class="grid"><thead><tr><th>Invoice</th><th>Date</th><th>Status</th><th style="text-align:right">Total</th></tr></thead><tbody>
       ${inv.data.map((d) => `<tr><td>${esc(d.doc_no || 'Draft')}</td><td>${d.doc_date}</td>
-        <td><span class="badge ${d.status === 'posted' ? 'open' : ''}">${d.status === 'posted' ? 'Posted' : 'Draft'}</span></td>
+        <td><span class="badge ${d.status === 'posted' ? 'open' : 'st-update'}">${d.status === 'posted' ? 'Posted' : 'Draft'}</span></td>
         <td class="num">${money(d.gross_total)} ${esc(d.currency_code)}</td></tr>`).join('')}</tbody></table>`
     : `<p class="muted">${INVOICEABLE.includes(b.status) ? 'Not invoiced yet.' : 'A booking can be invoiced once it is confirmed.'}</p>`;
   node.append(it);
