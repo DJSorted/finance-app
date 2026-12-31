@@ -101,6 +101,18 @@ async function load() {
   warehouses = w.data;
   base = (currencies.find((x) => x.is_base) || {}).code || '';
   balances = await openBalances();
+  // The list holds the latest 300; add older documents that are still open, so Unpaid shows them all
+  if (balances) {
+    const have = new Set(docs.map((x) => x.id));
+    const missing = [...balances.keys()].filter((id) => !have.has(id));
+    for (let i = 0; i < missing.length; i += 100) {
+      const { data, error } = await supabase.from('sales_documents').select('*, customers(code, name)')
+        .eq('company_id', cid).in('id', missing.slice(i, i + 100));
+      if (error) throw error;
+      docs.push(...data);
+    }
+    if (missing.length) docs.sort((a, b) => b.doc_date.localeCompare(a.doc_date) || String(b.created_at).localeCompare(String(a.created_at)));
+  }
 }
 
 // What is still open on each posted document today, after receipts, refunds and applied credits.
@@ -144,7 +156,7 @@ function render() {
   box.style.maxWidth = '240px';
   box.addEventListener('input', () => { needle = box.value.trim().toLowerCase(); renderTable(); });
   const sel = el('select', 'compact');
-  [['all', 'All'], ['draft', 'Drafts'], ['posted', 'Posted']].forEach(([v, l]) => option(sel, v, l));
+  [['all', 'All'], ['draft', 'Drafts'], ['posted', 'Posted'], ['open', TYPE === 'invoice' ? 'Unpaid' : 'Unused']].forEach(([v, l]) => option(sel, v, l));
   sel.value = statusFilter;
   sel.addEventListener('change', () => { statusFilter = sel.value; renderTable(); });
   toolbar.append(box, sel, el('span', 'spacer'), btn('Export to Excel', '', doExport));
@@ -153,7 +165,9 @@ function render() {
 
 const custName = (d) => (d.customers ? `${d.customers.code} - ${d.customers.name}` : '');
 function visible() {
-  return docs.filter((d) => (statusFilter === 'all' || d.status === statusFilter)
+  // Unpaid / Unused: posted with something still open today
+  const keep = (d) => (statusFilter === 'open' ? balanceOf(d) > 0 : (statusFilter === 'all' || d.status === statusFilter));
+  return docs.filter((d) => keep(d)
     && (!needle || [d.doc_no, custName(d), d.reference, d.doc_date].some((x) => String(x || '').toLowerCase().includes(needle))));
 }
 
