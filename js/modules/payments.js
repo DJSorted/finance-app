@@ -77,7 +77,7 @@ const supName = (p) => (p.suppliers ? `${p.suppliers.code} - ${p.suppliers.name}
 function render() {
   hint.textContent = 'A payment posts to the ledger as soon as you record it. Allocated bills are cleared at their own rate, and any exchange difference goes to the exchange gains / losses account.';
   toolbar.replaceChildren();
-  if (CAN_PAY) toolbar.append(btn('New payment', 'btn-primary', openEditor));
+  if (CAN_PAY) toolbar.append(btn('New payment', 'btn-primary', () => openEditor()));
   const box = el('input');
   box.type = 'search';
   box.placeholder = 'Search';
@@ -145,7 +145,8 @@ async function doExport() {
 
 /* ---------- new payment ---------- */
 
-async function openEditor() {
+// from: { bill } to start the payment from one posted bill: supplier, currency, amount and allocation filled in
+async function openEditor(from = null) {
   if (!banks.length) return ui.warn('Create a bank account first: a posting account with control type Bank in the Chart of Accounts.');
   const prevFocus = document.activeElement;
   const backdrop = el('div', 'modal-backdrop');
@@ -258,8 +259,9 @@ async function openEditor() {
     totals.innerHTML = html;
   }
 
-  supSel.addEventListener('change', async () => {
-    if (supSel.value) {
+  async function onSupplier(currency) {
+    if (currency) curSel.value = currency;
+    else if (supSel.value) {
       const { data } = await supabase.rpc('supplier_defaults', { p_supplier: supSel.value });
       const d = data && data[0];
       if (d && currencies.some((c) => c.code === d.currency_code)) curSel.value = d.currency_code;
@@ -269,7 +271,8 @@ async function openEditor() {
     fillBanks();
     await syncRate();
     await loadItems();
-  });
+  }
+  supSel.addEventListener('change', () => onSupplier());
   curSel.addEventListener('change', () => { rateManual = false; rateIn.value = ''; fillBanks(); syncRate(); applyItems(); });
   dateIn.addEventListener('change', () => { syncRate(); applyItems(); });
   amtIn.addEventListener('input', recalc);
@@ -334,6 +337,34 @@ async function openEditor() {
     }
   });
   supSel.focus();
+
+  if (from) {
+    const bill = from.bill;
+    supSel.value = bill.supplier_id;
+    refIn.value = bill.supplier_ref || bill.doc_no;
+    await onSupplier(bill.currency_code);
+    const item = allItems.find((i) => i.doc_id === bill.id);
+    if (!item) { ui.warn(`Bill ${bill.doc_no} has nothing outstanding.`); return; }
+    amtIn.value = String(roundTo(Number(item.outstanding), decOf(bill.currency_code)));
+    recalc();
+    if (!grid.setValue(bill.id, Number(item.outstanding))) ui.warn(`Bill ${bill.doc_no} is dated after the payment date. Change the payment date to allocate it.`);
+    amtIn.focus();
+    amtIn.select();
+  }
+}
+
+// ?bill=<id> starts a payment for that bill (from the bill's Record payment button)
+async function openFromUrl() {
+  const id = new URLSearchParams(location.search).get('bill');
+  if (!id) return;
+  history.replaceState(null, '', location.pathname);
+  if (!CAN_PAY) return ui.warn('You do not have permission to record payments.');
+  const { data: bill, error } = await supabase.from('purchase_documents').select('id, doc_no, supplier_ref, supplier_id, currency_code, status, doc_type')
+    .eq('company_id', ctx.companyId).eq('id', id).maybeSingle();
+  if (error) return ui.errorFrom(error, 'Could not load the bill.');
+  if (!bill || bill.doc_type !== 'bill' || bill.status !== 'posted') return ui.warn('That bill is not a posted bill in this company.');
+  if (!suppliers.some((s) => s.id === bill.supplier_id)) return ui.warn(`The supplier on bill ${bill.doc_no} is inactive. Make them active to record a payment.`);
+  await openEditor({ bill });
 }
 
 /* ---------- viewer ---------- */
@@ -411,4 +442,5 @@ async function reversePayment(p) {
 if (ctx) {
   document.getElementById('company-title').textContent = ctx.company.name;
   await refresh();
+  await openFromUrl();
 }

@@ -665,12 +665,19 @@ async function openEditor(existing) {
 /* ---------- viewer (posted) ---------- */
 
 async function openViewer(d) {
-  const [l, j] = await Promise.all([
+  const [l, j, oi] = await Promise.all([
     supabase.from('sales_document_lines').select('*, items(code, item_type), gl_accounts(code, name)').eq('document_id', d.id).order('line_no'),
     d.journal_id ? supabase.from('journals').select('journal_no').eq('id', d.journal_id).maybeSingle() : Promise.resolve({ data: null }),
+    TYPE === 'invoice' ? supabase.rpc('sales_open_items', { p_company: ctx.companyId, p_customer: d.customer_id, p_as_of: todayIso() }) : Promise.resolve({ data: null }),
   ]);
   if (l.error) return ui.errorFrom(l.error, 'Could not load the document lines.');
   const dec = decOf(d.currency_code);
+  // What is still owed today, after receipts and credit notes applied to it (null when it could not be read)
+  let outstanding = null;
+  if (oi.data) {
+    const row = oi.data.find((i) => i.doc_id === d.id && i.doc_kind === 'invoice');
+    outstanding = row ? Number(row.outstanding) : 0;
+  }
   const wh = warehouses.find((w) => w.id === d.warehouse_id);
   const isStock = (x) => x.items && x.items.item_type !== 'service';
   const stockLines = l.data.filter(isStock);
@@ -700,6 +707,7 @@ async function openViewer(d) {
     <tr><td colspan="6"><strong>Total ${esc(d.currency_code)}</strong></td><td class="num"><strong>${money(d.net_total, dec)}</strong></td>
     <td class="num"><strong>${money(d.tax_total, dec)}</strong></td><td class="num"><strong>${cogs ? money(cogs) : ''}</strong></td></tr>
     <tr><td colspan="6"><strong>Amount ${TYPE === 'invoice' ? 'due' : 'credited'}</strong></td><td colspan="3" class="num"><strong>${money(d.gross_total, dec)}</strong></td></tr>
+    ${outstanding === null ? '' : `<tr><td colspan="6"><strong>Still outstanding today</strong></td><td colspan="3" class="num"><strong>${money(outstanding, dec)}</strong></td></tr>`}
     </tbody></table>`;
   node.append(wrapT);
   if (stockLines.length) {
@@ -714,7 +722,10 @@ const viewButtons = [{ label: 'Close', value: 'close', className: 'btn-ghost' },
   if (TYPE === 'credit_note' && CAN_RATE && d.currency_code === base) {
     viewButtons.push({ label: 'Refund customer', value: 'refund', className: '' });
   }
+  // Same roles that may record receipts; the receipt opens filled in for this invoice
+  if (TYPE === 'invoice' && CAN_DRAFT && outstanding > 0) viewButtons.push({ label: 'Record receipt', value: 'receipt', className: 'btn-primary' });
   const viewRes = await ui.dialog({ title: `${LABEL} ${d.doc_no}`, node, wide: true, dismissValue: 'close', buttons: viewButtons });
+  if (viewRes === 'receipt') { location.href = `/pages/receipts.html?invoice=${d.id}`; return; }
   if (viewRes === 'print') { await printSalesDocument(ctx, d); await openViewer(d); return; }
   if (viewRes === 'share') {
     await openShareDialog(ctx, { kind: 'sales', doc: d, label: LABEL, docNo: d.doc_no,

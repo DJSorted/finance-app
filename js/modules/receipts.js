@@ -79,7 +79,7 @@ const custName = (r) => (r.customers ? `${r.customers.code} - ${r.customers.name
 function render() {
   hint.textContent = 'A receipt posts to the ledger as soon as you record it. Allocated invoices are cleared at their own rate, and any exchange difference goes to the exchange gains / losses account.';
   toolbar.replaceChildren();
-  if (CAN_ADD) toolbar.append(btn('New receipt', 'btn-primary', openEditor));
+  if (CAN_ADD) toolbar.append(btn('New receipt', 'btn-primary', () => openEditor()));
   const box = el('input');
   box.type = 'search';
   box.placeholder = 'Search';
@@ -147,7 +147,8 @@ async function doExport() {
 
 /* ---------- new receipt ---------- */
 
-async function openEditor() {
+// from: { invoice } to start the receipt from one posted invoice: customer, currency, amount and allocation filled in
+async function openEditor(from = null) {
   if (!banks.length) return ui.warn('Create a bank account first: a posting account with control type Bank in the Chart of Accounts.');
   const prevFocus = document.activeElement;
   const backdrop = el('div', 'modal-backdrop');
@@ -259,8 +260,9 @@ async function openEditor() {
     totals.innerHTML = html;
   }
 
-  custSel.addEventListener('change', async () => {
-    if (custSel.value) {
+  async function onCustomer(currency) {
+    if (currency) curSel.value = currency;
+    else if (custSel.value) {
       const { data } = await supabase.rpc('customer_defaults', { p_customer: custSel.value });
       const d = data && data[0];
       if (d && currencies.some((c) => c.code === d.currency_code)) curSel.value = d.currency_code;
@@ -270,7 +272,8 @@ async function openEditor() {
     fillBanks();
     await syncRate();
     await loadItems();
-  });
+  }
+  custSel.addEventListener('change', () => onCustomer());
   curSel.addEventListener('change', () => { rateManual = false; rateIn.value = ''; fillBanks(); syncRate(); applyItems(); });
   dateIn.addEventListener('change', () => { syncRate(); applyItems(); });
   amtIn.addEventListener('input', recalc);
@@ -335,6 +338,34 @@ async function openEditor() {
     }
   });
   custSel.focus();
+
+  if (from) {
+    const inv = from.invoice;
+    custSel.value = inv.customer_id;
+    refIn.value = inv.doc_no;
+    await onCustomer(inv.currency_code);
+    const item = allItems.find((i) => i.doc_id === inv.id);
+    if (!item) { ui.warn(`Invoice ${inv.doc_no} has nothing outstanding.`); return; }
+    amtIn.value = String(roundTo(Number(item.outstanding), decOf(inv.currency_code)));
+    recalc();
+    if (!grid.setValue(inv.id, Number(item.outstanding))) ui.warn(`Invoice ${inv.doc_no} is dated after the receipt date. Change the receipt date to allocate it.`);
+    amtIn.focus();
+    amtIn.select();
+  }
+}
+
+// ?invoice=<id> starts a receipt for that invoice (from the invoice's Record receipt button)
+async function openFromUrl() {
+  const id = new URLSearchParams(location.search).get('invoice');
+  if (!id) return;
+  history.replaceState(null, '', location.pathname);
+  if (!CAN_ADD) return ui.warn('You do not have permission to record receipts.');
+  const { data: inv, error } = await supabase.from('sales_documents').select('id, doc_no, customer_id, currency_code, status, doc_type')
+    .eq('company_id', ctx.companyId).eq('id', id).maybeSingle();
+  if (error) return ui.errorFrom(error, 'Could not load the invoice.');
+  if (!inv || inv.doc_type !== 'invoice' || inv.status !== 'posted') return ui.warn('That invoice is not a posted invoice in this company.');
+  if (!customers.some((c) => c.id === inv.customer_id)) return ui.warn(`The customer on invoice ${inv.doc_no} is inactive. Make them active to record a receipt.`);
+  await openEditor({ invoice: inv });
 }
 
 /* ---------- viewer ---------- */
@@ -415,4 +446,5 @@ async function reverseReceipt(r) {
 if (ctx) {
   document.getElementById('company-title').textContent = ctx.company.name;
   await refresh();
+  await openFromUrl();
 }

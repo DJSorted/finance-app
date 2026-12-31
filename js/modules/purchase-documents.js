@@ -609,12 +609,19 @@ async function openEditor(existing) {
 /* ---------- viewer (posted) ---------- */
 
 async function openViewer(d) {
-  const [l, j] = await Promise.all([
+  const [l, j, oi] = await Promise.all([
     supabase.from('purchase_document_lines').select('*, items(code)').eq('document_id', d.id).order('line_no'),
     d.journal_id ? supabase.from('journals').select('journal_no').eq('id', d.journal_id).maybeSingle() : Promise.resolve({ data: null }),
+    TYPE === 'bill' ? supabase.rpc('purchase_open_items', { p_company: ctx.companyId, p_supplier: d.supplier_id, p_as_of: todayIso() }) : Promise.resolve({ data: null }),
   ]);
   if (l.error) return ui.errorFrom(l.error, 'Could not load the document lines.');
   const dec = decOf(d.currency_code);
+  // What is still owed today, after payments and supplier credit notes applied to it (null when it could not be read)
+  let outstanding = null;
+  if (oi.data) {
+    const row = oi.data.find((i) => i.doc_id === d.id && i.doc_kind === 'bill');
+    outstanding = row ? Number(row.outstanding) : 0;
+  }
   const tagged = l.data.find((x) => x.project_id);
   const proj = tagged ? projects.find((p) => p.id === tagged.project_id) : null;
 
@@ -638,12 +645,14 @@ async function openViewer(d) {
     <th style="text-align:right">Net</th><th style="text-align:right">Tax amount</th></tr></thead><tbody>${body}
     <tr><td colspan="6"><strong>Total ${esc(d.currency_code)}</strong></td><td class="num"><strong>${money(d.net_total, dec)}</strong></td>
     <td class="num"><strong>${money(d.tax_total, dec)}</strong></td></tr>
-    <tr><td colspan="6"><strong>Amount ${TYPE === 'bill' ? 'payable' : 'credited'}</strong></td><td colspan="2" class="num"><strong>${money(d.gross_total, dec)}</strong></td></tr></tbody></table>`;
+    <tr><td colspan="6"><strong>Amount ${TYPE === 'bill' ? 'payable' : 'credited'}</strong></td><td colspan="2" class="num"><strong>${money(d.gross_total, dec)}</strong></td></tr>
+    ${outstanding === null ? '' : `<tr><td colspan="6"><strong>Still outstanding today</strong></td><td colspan="2" class="num"><strong>${money(outstanding, dec)}</strong></td></tr>`}</tbody></table>`;
   node.append(wrapT);
-  const res = await ui.dialog({
-    title: `${LABEL} ${d.doc_no}`, node, wide: true, dismissValue: 'close',
-    buttons: [{ label: 'Attachments', value: 'attach', className: '' }, { label: 'Close', value: 'close', className: 'btn-ghost' }],
-  });
+  const buttons = [{ label: 'Attachments', value: 'attach', className: '' }, { label: 'Close', value: 'close', className: 'btn-ghost' }];
+  // Same rule as the Payments page; the payment opens filled in for this bill
+  if (TYPE === 'bill' && CAN_RATE && outstanding > 0) buttons.push({ label: 'Record payment', value: 'payment', className: 'btn-primary' });
+  const res = await ui.dialog({ title: `${LABEL} ${d.doc_no}`, node, wide: true, dismissValue: 'close', buttons });
+  if (res === 'payment') { location.href = `/pages/payments.html?bill=${d.id}`; return; }
   if (res === 'attach') {
     await openAttachmentsDialog(ctx, { table: 'purchase_documents', recordId: d.id, title: `Attachments: ${LABEL} ${d.doc_no}` });
     await openViewer(d);

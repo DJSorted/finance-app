@@ -88,6 +88,14 @@ export function createAllocationGrid({
       render();
     },
     setTotal(t) { total = t; },
+    // Fill one document's Apply amount (e.g. the invoice a receipt was started from). False if it is not listed.
+    setValue(id, amount) {
+      const inp = inputs.get(id);
+      if (!inp) return false;
+      inp.value = String(roundTo(amount, dec));
+      onChange();
+      return true;
+    },
     detailed,
     allocations: () => detailed().map((x) => ({ invoice_id: x.item.id, amount: x.amount })),
   };
