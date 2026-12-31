@@ -31,6 +31,7 @@ let accounts = [];
 let warehouses = [];
 let projects = [];
 let base = '';
+let balances = null;
 let statusFilter = 'all';
 let needle = '';
 
@@ -99,7 +100,22 @@ async function load() {
   accounts = a.data.filter((x) => x.account_groups && x.account_groups.class_type === 'income_statement');
   warehouses = w.data;
   base = (currencies.find((x) => x.is_base) || {}).code || '';
+  balances = await openBalances();
 }
+
+// What is still open on each posted document today, after receipts, refunds and applied credits.
+// A posted document that is not listed is fully settled. Null when it could not be read: the column then stays blank.
+async function openBalances() {
+  const out = new Map();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.rpc('sales_open_items', { p_company: ctx.companyId, p_customer: null, p_as_of: todayIso() })
+      .range(from, from + 999);
+    if (error) { console.error(error); return null; }
+    data.filter((i) => i.doc_kind === TYPE).forEach((i) => out.set(i.doc_id, Math.abs(Number(i.outstanding))));
+    if (data.length < 1000) return out;
+  }
+}
+const balanceOf = (d) => (d.status !== 'posted' || !balances ? null : (balances.get(d.id) || 0));
 
 async function refresh() {
   try { await load(); } catch (e) { ui.errorFrom(e, `Could not load ${LABEL.toLowerCase()}s.`); }
@@ -145,13 +161,18 @@ function renderTable() {
   if (!docs.length) { panel.innerHTML = `<p class="muted">No ${LABEL.toLowerCase()}s yet.</p>`; return; }
   const list = visible();
   if (!list.length) { panel.innerHTML = '<p class="muted">Nothing matches.</p>'; return; }
-  const body = list.map((d) => `<tr class="clickable" data-id="${d.id}">
+  const body = list.map((d) => {
+    const bal = balanceOf(d);
+    return `<tr class="clickable" data-id="${d.id}">
     <td>${esc(d.doc_no || 'Draft')}</td><td>${d.doc_date}</td><td>${esc(custName(d))}</td><td>${esc(d.reference || '')}</td>
     <td>${esc(d.currency_code)}</td><td class="num">${money(d.gross_total, decOf(d.currency_code))}</td>
+    <td class="num">${bal === null ? '' : money(bal, decOf(d.currency_code))}</td>
     <td><span class="badge ${d.status === 'posted' ? 'open' : 'st-update'}">${d.status === 'posted' ? 'Posted' : 'Draft'}</span></td>
-    ${clipCell('sales_documents', d.id)}</tr>`).join('');
+    ${clipCell('sales_documents', d.id)}</tr>`;
+  }).join('');
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>
-    <th>No</th><th>Date</th><th>Customer</th><th>Reference</th><th>Cur</th><th style="text-align:right">Total</th><th>Status</th>${clipHead}
+    <th>No</th><th>Date</th><th>Customer</th><th>Reference</th><th>Cur</th><th style="text-align:right">Total</th>
+    <th style="text-align:right">${TYPE === 'invoice' ? 'Balance' : 'Unused'}</th><th>Status</th>${clipHead}
     </tr></thead><tbody>${body}</tbody></table></div>`;
   fillClips(ctx, panel, (id) => { const d = docs.find((x) => x.id === id); return `Attachments: ${LABEL} ${(d && d.doc_no) || 'draft'}`; });
 }
@@ -170,13 +191,15 @@ async function doExport() {
       name: `${LABEL}s`,
       rows: visible().map((d) => ({
         no: d.doc_no || 'Draft', date: d.doc_date, due: d.due_date, customer: custName(d), reference: d.reference || '',
-        currency: d.currency_code, net: Number(d.net_total), tax: Number(d.tax_total), total: Number(d.gross_total), status: d.status,
+        currency: d.currency_code, net: Number(d.net_total), tax: Number(d.tax_total), total: Number(d.gross_total),
+        balance: balanceOf(d) ?? '', status: d.status,
       })),
       columns: [
         { key: 'no', header: 'No', width: 14 }, { key: 'date', header: 'Date', width: 12 }, { key: 'due', header: 'Due', width: 12 },
         { key: 'customer', header: 'Customer', width: 34 }, { key: 'reference', header: 'Reference', width: 18 },
         { key: 'currency', header: 'Currency', width: 10 }, { key: 'net', header: 'Net', width: 14 },
-        { key: 'tax', header: 'Tax', width: 14 }, { key: 'total', header: 'Total', width: 14 }, { key: 'status', header: 'Status', width: 10 },
+        { key: 'tax', header: 'Tax', width: 14 }, { key: 'total', header: 'Total', width: 14 },
+        { key: 'balance', header: TYPE === 'invoice' ? 'Balance' : 'Unused', width: 14 }, { key: 'status', header: 'Status', width: 10 },
       ],
     }]);
   } catch (e) { ui.errorFrom(e, 'Could not export.'); }
