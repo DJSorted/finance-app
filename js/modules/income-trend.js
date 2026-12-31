@@ -3,6 +3,7 @@ import { startPage } from '../core/shell.js';
 import { ui } from '../core/ui.js';
 import { exportSheets } from '../core/export.js';
 import { parse, evaluate } from '../core/formula.js';
+import { openGlDrill } from '../core/gl-drill.js';
 
 const ctx = await startPage();
 
@@ -37,8 +38,6 @@ function el(tag, cls, text) {
   return e;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmt = (n) => (Math.abs(n) < 0.005 ? '–' : (n < 0 ? `(${money(-n)})` : money(n)));
 const fmt0 = (n) => (Math.abs(n) < 0.5 ? '–' : (n < 0 ? `(${Math.round(-n).toLocaleString()})` : Math.round(n).toLocaleString()));
 function btn(text, cls, onClick) {
   const b = el('button', `btn ${cls}`.trim(), text);
@@ -170,14 +169,14 @@ function buildRows() {
     const collapsed = hasDetail && !forceOpen && (collapsedState.has(key) ? collapsedState.get(key) : defCollapsed);
     const style = top ? line.style : 'normal';
     if (!hasDetail || collapsed) {
-      rows.push({ kind: 'group', depth, label, amts, style, key: hasDetail ? key : null, collapsed });
+      rows.push({ kind: 'group', depth, label, amts, style, key: hasDetail ? key : null, collapsed, gid: g.id });
       return;
     }
     const showTotal = top || g.show_subtotal;
-    rows.push({ kind: 'header', depth, label, amts: showTotal ? null : amts, key, collapsed: false, style: 'normal' });
+    rows.push({ kind: 'header', depth, label, amts: showTotal ? null : amts, key, collapsed: false, style: 'normal', gid: g.id });
     kids.forEach((k) => addNode(line, k, depth + 1, levelsLeft - 1, false));
     accs.forEach((a) => rows.push({ kind: 'account', depth: depth + 1, label: `${a.code}  ${a.name}`, amts: sets.map((_, i) => bal(a, i) * line.sign), acc: a }));
-    if (showTotal) rows.push({ kind: 'total', depth, label: `Total ${label}`, amts, style });
+    if (showTotal) rows.push({ kind: 'total', depth, label: `Total ${label}`, amts, style, gid: g.id });
   }
 
   lines.forEach((l) => {
@@ -221,11 +220,13 @@ function render() {
     const caret = r.key ? `<span class="tree-caret">${r.collapsed ? '▸' : '▾'}</span>` : '<span class="tree-caret leaf">▾</span>';
     const clickable = r.key || r.acc;
     const cls = [`k-${r.kind}`, r.style ? `st-${r.style}` : '', clickable ? 'clickable' : ''].join(' ').trim();
-    const attrs = r.key ? ` data-key="${esc(r.key)}"` : (r.acc ? ` data-acc="${r.acc.id}"` : '');
+    const attrs = (r.key ? ` data-key="${esc(r.key)}"` : (r.acc ? ` data-acc="${r.acc.id}"` : '')) + (r.gid ? ` data-gid="${r.gid}"` : '');
+    // Month and Total figures drill to their ledger lines; the Average does not
+    const drill = r.acc || r.gid ? ' drill' : '';
     let cells;
     if (!r.amts) cells = '<td class="amt"></td>'.repeat(n + 1 + (showAvg ? 1 : 0));
     else {
-      cells = r.amts.map((a) => `<td class="amt">${fmt0(a)}</td>`).join('');
+      cells = r.amts.map((a, i) => `<td class="amt${drill}" data-set="${i}">${fmt0(a)}</td>`).join('');
       if (showAvg) cells += `<td class="amt">${fmt0(r.amts[n] / n)}</td>`;
     }
     return `<tr class="${cls}"${attrs}><td style="padding-left:${pad}rem;white-space:nowrap">${caret}${esc(r.label)}</td>${cells}</tr>`;
@@ -237,9 +238,11 @@ function render() {
 }
 
 panel.addEventListener('click', (e) => {
+  const cell = e.target.closest('td.drill');
+  if (cell) { drill(cell.closest('tr'), Number(cell.dataset.set)); return; }
   const tr = e.target.closest('tr[data-key], tr[data-acc]');
   if (!tr) return;
-  if (tr.dataset.acc) { openAccount(accounts.find((a) => a.id === tr.dataset.acc)); return; }
+  if (tr.dataset.acc) { drill(tr, months.length); return; }
   const k = tr.dataset.key;
   const cur = buildRows().find((r) => r.key === k);
   collapsedState.set(k, cur ? !cur.collapsed : true);
@@ -255,29 +258,36 @@ function setAll(collapse) {
   render();
 }
 
-async function openAccount(a) {
-  if (!a || !months.length) return;
-  const from = months[0].from;
-  const to = months[months.length - 1].to;
-  const { data, error } = await supabase.rpc('account_transactions', { p_company: ctx.companyId, p_account: a.id, p_from: from, p_to: to });
-  if (error) return ui.errorFrom(error, 'Could not load the transactions.');
-  let run2 = 0;
-  let dr = 0;
-  let cr = 0;
-  const body = data.map((r) => {
-    const d = Number(r.base_debit);
-    const c = Number(r.base_credit);
-    dr += d; cr += c; run2 += d - c;
-    return `<tr><td>${r.journal_date}</td><td>${esc(r.journal_no || '')}</td><td>${esc(r.description || '')}</td>
-      <td class="num">${d ? money(d) : ''}</td><td class="num">${c ? money(c) : ''}</td><td class="num">${fmt(run2)}</td></tr>`;
-  }).join('');
-  const node = el('div', 'table-wrap');
-  node.innerHTML = `<p class="muted">${esc(from)} to ${esc(to)} · debit positive, credit in brackets${data.length >= 2000 ? ' · showing the first 2,000 lines' : ''}</p>
-    <table class="grid"><thead><tr><th>Date</th><th>Journal</th><th>Description</th><th style="text-align:right">Debit</th>
-    <th style="text-align:right">Credit</th><th style="text-align:right">Balance</th></tr></thead><tbody>
-    ${body || '<tr><td colspan="6" class="muted">No postings in this period.</td></tr>'}
-    <tr class="row-root"><td colspan="3">Total</td><td class="num">${money(dr)}</td><td class="num">${money(cr)}</td><td class="num">${fmt(run2)}</td></tr></tbody></table>`;
-  await ui.dialog({ title: `${a.code} ${a.name}`, node, wide: true, dismissValue: 'close', buttons: [{ label: 'Close', value: 'close', className: 'btn-ghost' }] });
+/* ---------- drill to the ledger lines behind a figure ---------- */
+
+// Every posting account in a group and its sub-groups, as the group total adds them up
+function groupAccounts(gid) {
+  const out = [...(accByGroup.get(gid) || [])];
+  (childMap.get(gid) || []).forEach((c) => out.push(...groupAccounts(c.id)));
+  return out;
+}
+
+// Column i is a month; the last column (i === months.length) is the whole period
+function drill(tr, i) {
+  if (!months.length) return;
+  const whole = i >= months.length;
+  const from = whole ? months[0].from : months[i].from;
+  const to = whole ? months[months.length - 1].to : months[i].to;
+  const when = whole ? `${months[0].label} to ${months[months.length - 1].label}` : months[i].label;
+  let list;
+  let title;
+  if (tr.dataset.acc) {
+    const a = accounts.find((x) => x.id === tr.dataset.acc);
+    if (!a) return;
+    list = [a];
+    title = `${a.code} ${a.name}`;
+  } else {
+    const g = groupById.get(tr.dataset.gid);
+    if (!g) return;
+    list = groupAccounts(g.id);
+    title = tr.querySelector('td').textContent.replace(/^[▸▾]/, '').trim();
+  }
+  openGlDrill({ ctx, base, title: `${title} · ${when}`, accounts: list, from, to, basis: 'movement' });
 }
 
 /* ---------- export ---------- */
@@ -359,7 +369,7 @@ async function init() {
   document.getElementById('company-title').textContent = ctx.company.name;
   try { await loadStatic(); await loadLines(); } catch (e) { ui.errorFrom(e, 'Could not load the report setup.'); return; }
   buildToolbar();
-  hint.textContent = 'Your income statement layout by month, built from posted journals. The Total column is calculated on the whole period, so subtotal formulas stay correct. Click an account to see its transactions across the period, or a heading to expand or collapse it.';
+  hint.textContent = 'Your income statement layout by month, built from posted journals. The Total column is calculated on the whole period, so subtotal formulas stay correct. Click a figure to see the ledger lines behind it for that month (or the whole period, from the Total column), or a heading to expand or collapse it.';
   await run();
 }
 

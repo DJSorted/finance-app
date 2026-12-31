@@ -222,6 +222,9 @@ table.report tr.st-total td { font-weight: 700; border-top: 1px solid var(--text
 table.report tr.k-error td { color: var(--danger); }
 table.report tr.clickable { cursor: pointer; }
 table.report tr.clickable:hover td { background: var(--surface-2); }
+/* A figure that drills to the general ledger lines behind it */
+td.drill { cursor: pointer; }
+td.drill:hover { color: var(--primary); text-decoration: underline; }
 .err-note { color: var(--danger); font-size: 12px; }
 
 /* Status colours: green = open / live, blue = waiting / in progress, red = closed / stopped */

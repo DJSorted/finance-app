@@ -2,6 +2,7 @@ import { supabase } from '../core/supabase.js';
 import { startPage } from '../core/shell.js';
 import { ui } from '../core/ui.js';
 import { exportSheets } from '../core/export.js';
+import { openGlDrill } from '../core/gl-drill.js';
 
 const ctx = await startPage();
 
@@ -11,6 +12,7 @@ const panel = document.getElementById('panel');
 
 let accounts = [];
 let data = [];
+let ranFor = { from: '', to: '' };   // the dates the shown figures were run for, so a drill matches them
 let base = '';
 let hideZero = true;
 const collapsed = new Set();
@@ -70,7 +72,7 @@ async function init() {
   toolbar.append(el('span', 'muted', 'From'), fromEl, el('span', 'muted', 'To'), toEl, zl,
     btn('Run', 'btn-primary', run), btn('Expand all', '', () => { collapsed.clear(); render(); }),
     btn('Collapse all', '', collapseAll), el('span', 'spacer'), btn('Export to Excel', '', doExport));
-  hint.textContent = `Amounts in ${base}. Brackets are credit balances. Income statement accounts restart at the start of the financial year.`;
+  hint.textContent = `Amounts in ${base}. Brackets are credit balances. Income statement accounts restart at the start of the financial year. Click a figure to see the ledger lines behind it.`;
   await run();
 }
 
@@ -79,6 +81,7 @@ async function run() {
   const { data: res, error } = await supabase.rpc('trial_balance', { p_company: ctx.companyId, p_from: fromEl.value, p_to: toEl.value });
   if (error) return ui.errorFrom(error);
   data = res;
+  ranFor = { from: fromEl.value, to: toEl.value };
   render();
 }
 
@@ -132,8 +135,8 @@ function render() {
 
   const body = rows.map(({ a, t, depth, hasKids }) => `<tr data-id="${a.id}" class="${a.is_posting ? '' : 'row-parent'}">
     <td style="padding-left:${0.7 + depth * 1.4}rem"><span class="tree-caret ${hasKids ? '' : 'leaf'}" data-act="toggle">${collapsed.has(a.id) ? '▸' : '▾'}</span>${esc(a.code)}</td>
-    <td>${esc(a.name)}</td><td class="num">${signed(t.o)}</td><td class="num">${plain(t.d)}</td>
-    <td class="num">${plain(t.c)}</td><td class="num">${signed(t.cl)}</td></tr>`).join('');
+    <td>${esc(a.name)}</td><td class="num drill">${signed(t.o)}</td><td class="num drill">${plain(t.d)}</td>
+    <td class="num drill">${plain(t.c)}</td><td class="num drill">${signed(t.cl)}</td></tr>`).join('');
   const extraRow = extra ? `<tr><td></td><td>${esc(extra.name)}</td><td class="num">${signed(+extra.opening)}</td><td></td><td></td><td class="num">${signed(+extra.closing)}</td></tr>` : '';
   panel.innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>
     <th>Code</th><th>Account</th><th style="text-align:right">Opening</th><th style="text-align:right">Debit</th>
@@ -153,11 +156,26 @@ function collapseAll() {
 
 panel.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act="toggle"]');
-  if (!t) return;
-  const id = t.closest('tr').dataset.id;
-  if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
-  render();
+  if (t) {
+    const id = t.closest('tr').dataset.id;
+    if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+    render();
+    return;
+  }
+  const cell = e.target.closest('td.drill');
+  if (cell) drill(cell.closest('tr').dataset.id);
 });
+
+// A posting account shows its own lines; a parent account shows the posting accounts it adds up
+function drill(id) {
+  const a = accounts.find((x) => x.id === id);
+  if (!a) return;
+  const { kids } = build();
+  const list = [];
+  const walk = (x) => { if (x.is_posting) list.push(x); (kids.get(x.id) || []).forEach(walk); };
+  walk(a);
+  openGlDrill({ ctx, base, title: `${a.code} ${a.name}`, accounts: list, from: ranFor.from, to: ranFor.to, basis: 'closing' });
+}
 
 async function doExport() {
   if (!data.length) return ui.warn('Run the report first.');

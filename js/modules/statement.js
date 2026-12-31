@@ -3,6 +3,7 @@ import { startPage } from '../core/shell.js';
 import { ui } from '../core/ui.js';
 import { exportSheets } from '../core/export.js';
 import { parse, evaluate } from '../core/formula.js';
+import { openGlDrill } from '../core/gl-drill.js';
 
 const ctx = await startPage();
 
@@ -201,18 +202,18 @@ function buildRows() {
     const style = top ? line.style : 'normal';
 
     if (!hasDetail || collapsed) {
-      rows.push({ kind: 'group', depth, label, amts, style, key: hasDetail ? key : null, collapsed });
+      rows.push({ kind: 'group', depth, label, amts, style, key: hasDetail ? key : null, collapsed, gid: g.id });
       return;
     }
     const showTotal = top || g.show_subtotal;
-    rows.push({ kind: 'header', depth, label, amts: showTotal ? null : amts, key, collapsed: false, style: 'normal' });
+    rows.push({ kind: 'header', depth, label, amts: showTotal ? null : amts, key, collapsed: false, style: 'normal', gid: g.id });
     kids.forEach((k) => addNode(line, k, depth + 1, levelsLeft - 1, false));
     accs.forEach((a) => rows.push({
       kind: 'account', depth: depth + 1,
       label: `${a.code}  ${a.name}${!IS && a.id === reId && Math.abs(sets[0].adj) > 0.004 ? '  (includes unclosed profit)' : ''}`,
       amts: sets.map((_, i) => bal(a, i) * line.sign), acc: a,
     }));
-    if (showTotal) rows.push({ kind: 'total', depth, label: `Total ${label}`, amts, style });
+    if (showTotal) rows.push({ kind: 'total', depth, label: `Total ${label}`, amts, style, gid: g.id });
   }
 
   lines.forEach((l) => {
@@ -259,12 +260,14 @@ function render() {
     const caret = r.key ? `<span class="tree-caret">${r.collapsed ? '▸' : '▾'}</span>` : '<span class="tree-caret leaf">▾</span>';
     const clickable = r.key || r.acc;
     const cls = [`k-${r.kind}`, r.style ? `st-${r.style}` : '', clickable ? 'clickable' : ''].join(' ').trim();
-    const attrs = r.key ? ` data-key="${esc(r.key)}"` : (r.acc ? ` data-acc="${r.acc.id}"` : '');
+    const attrs = (r.key ? ` data-key="${esc(r.key)}"` : (r.acc ? ` data-acc="${r.acc.id}"` : '')) + (r.gid ? ` data-gid="${r.gid}"` : '');
+    // An account or group figure drills to its ledger lines; variance and % do not
+    const amt = (v, i) => `<td class="amt${r.acc || r.gid ? ' drill' : ''}" data-set="${i}">${fmt(v)}</td>`;
     let cells = '';
     if (!r.amts) cells = '<td class="amt"></td>'.repeat(n > 1 ? 4 : 1);
     else {
-      cells = `<td class="amt">${fmt(r.amts[0])}</td>`;
-      if (n > 1) cells += `<td class="amt">${fmt(r.amts[1])}</td><td class="amt">${fmt(r.amts[0] - r.amts[1])}</td><td class="amt">${pct(r.amts[0], r.amts[1])}</td>`;
+      cells = amt(r.amts[0], 0);
+      if (n > 1) cells += `${amt(r.amts[1], 1)}<td class="amt">${fmt(r.amts[0] - r.amts[1])}</td><td class="amt">${pct(r.amts[0], r.amts[1])}</td>`;
     }
     return `<tr class="${cls}"${attrs}><td style="padding-left:${pad}rem">${caret}${esc(r.label)}</td>${cells}</tr>`;
   }).join('');
@@ -283,9 +286,11 @@ function updateNote() {
 }
 
 panel.addEventListener('click', (e) => {
+  const cell = e.target.closest('td.drill');
+  if (cell) { drill(cell.closest('tr'), Number(cell.dataset.set)); return; }
   const tr = e.target.closest('tr[data-key], tr[data-acc]');
   if (!tr) return;
-  if (tr.dataset.acc) { openAccount(accounts.find((a) => a.id === tr.dataset.acc)); return; }
+  if (tr.dataset.acc) { drill(tr, 0); return; }
   const k = tr.dataset.key;
   const cur = buildRows().find((r) => r.key === k);
   collapsedState.set(k, cur ? !cur.collapsed : true);
@@ -301,37 +306,39 @@ function setAll(collapse) {
   render();
 }
 
-/* ---------- drill into an account ---------- */
+/* ---------- drill to the ledger lines behind a figure ---------- */
 
-async function openAccount(a) {
-  if (!a) return;
-  const s = sets[0];
-  const { data, error } = await supabase.rpc('account_transactions', {
-    p_company: ctx.companyId, p_account: a.id, p_from: s.from, p_to: s.to,
-  });
-  if (error) return ui.errorFrom(error, 'Could not load the transactions.');
-  const open = IS ? 0 : ((s.map.get(a.id) || {}).open || 0);
-  let run = open;
-  let dr = 0;
-  let cr = 0;
-  const body = data.map((r) => {
-    const d = Number(r.base_debit);
-    const c = Number(r.base_credit);
-    dr += d;
-    cr += c;
-    run += d - c;
-    return `<tr><td>${r.journal_date}</td><td>${esc(r.journal_no || '')}</td><td>${esc(r.description || '')}</td>
-      <td class="num">${d ? money(d) : ''}</td><td class="num">${c ? money(c) : ''}</td><td class="num">${fmt(run)}</td></tr>`;
-  }).join('');
-  const node = el('div', 'table-wrap');
-  node.innerHTML = `<p class="muted">${esc(s.from)} to ${esc(s.to)} · ledger signs: debit positive, credit in brackets${data.length >= 2000 ? ' · showing the first 2,000 lines' : ''}</p>
-    <table class="grid"><thead><tr><th>Date</th><th>Journal</th><th>Description</th><th style="text-align:right">Debit</th>
-    <th style="text-align:right">Credit</th><th style="text-align:right">Balance</th></tr></thead><tbody>
-    ${IS ? '' : `<tr class="row-parent"><td colspan="5">Opening balance</td><td class="num">${fmt(open)}</td></tr>`}
-    ${body || '<tr><td colspan="6" class="muted">No postings in this period.</td></tr>'}
-    <tr class="row-root"><td colspan="3">Total</td><td class="num">${money(dr)}</td><td class="num">${money(cr)}</td><td class="num">${fmt(run)}</td></tr></tbody></table>`;
-  await ui.dialog({ title: `${a.code} ${a.name}`, node, wide: true, dismissValue: 'close',
-    buttons: [{ label: 'Close', value: 'close', className: 'btn-ghost' }] });
+// Every posting account in a group and its sub-groups, as the group total adds them up
+function groupAccounts(gid) {
+  const out = [...(accByGroup.get(gid) || [])];
+  (childMap.get(gid) || []).forEach((c) => out.push(...groupAccounts(c.id)));
+  return out;
+}
+
+// Retained earnings is left out: on the balance sheet it carries profit not yet closed, which has no ledger lines
+function drill(tr, i) {
+  const s = sets[i];
+  if (!s) return;
+  let list;
+  let title;
+  let note = '';
+  if (tr.dataset.acc) {
+    const a = accounts.find((x) => x.id === tr.dataset.acc);
+    if (!a) return;
+    if (!IS && a.id === reId) return ui.info('Retained earnings includes profit not yet closed to equity, so it has no ledger lines to show. Run the Income Statement for the profit.');
+    list = [a];
+    title = `${a.code} ${a.name}`;
+  } else {
+    const g = groupById.get(tr.dataset.gid);
+    if (!g) return;
+    list = groupAccounts(g.id);
+    if (!IS && list.some((a) => a.id === reId)) {
+      list = list.filter((a) => a.id !== reId);
+      note = 'Retained earnings is left out, so the accounts below do not add up to this figure';
+    }
+    title = tr.querySelector('td').textContent.replace(/^[▸▾]/, '').trim();
+  }
+  openGlDrill({ ctx, base, title: `${title} · ${s.label}`, accounts: list, from: s.from, to: s.to, basis: IS ? 'movement' : 'closing', note });
 }
 
 /* ---------- export ---------- */
@@ -434,8 +441,8 @@ async function init() {
   if (IS) applyPreset('fytd'); else asAt = todayIso();
   buildToolbar();
   hint.textContent = IS
-    ? 'Built from your layout, using posted journals. Click an account to see its transactions, or a heading to expand or collapse it. Credits show as positive on lines where your layout sign says so.'
-    : 'Built from your layout as at the date. Profit not yet closed to equity is added to the Retained earnings control account so the sheet balances. Click an account to see its transactions.';
+    ? 'Built from your layout, using posted journals. Click a figure to see the ledger lines behind it (for that column), or a heading to expand or collapse it. Credits show as positive on lines where your layout sign says so.'
+    : 'Built from your layout as at the date. Profit not yet closed to equity is added to the Retained earnings control account so the sheet balances. Click a figure to see the ledger lines behind it (for that column).';
   await run();
 }
 
